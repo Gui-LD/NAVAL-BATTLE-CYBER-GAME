@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batalha Naval</title>
+<style>
+  :root { --fundo:#030a12; --painel:rgba(6,22,34,.88); --linha:#0f4c5c; --agua:#08232f; --ciano:#27e8f2; --verde:#3dffa0; --magenta:#ff2e88; --texto:#d5fbff; --fraco:#6fa3ad; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; color:var(--texto); font-family:ui-monospace,"Cascadia Code",Consolas,Menlo,monospace; display:flex; flex-direction:column; align-items:center; padding:16px;
+    background:var(--fundo) linear-gradient(rgba(39,232,242,.06) 1px,transparent 1px) 0 0/32px 32px;
+    background-image:linear-gradient(rgba(39,232,242,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(39,232,242,.06) 1px,transparent 1px); }
+  h1 { margin:0 0 4px; letter-spacing:4px; text-align:center; font-size:clamp(20px,5vw,32px); color:var(--ciano); text-shadow:0 0 8px var(--ciano),2px 0 var(--magenta); }
+  .sub { margin:0 0 10px; font-size:12px; color:var(--fraco); text-align:center; }
+  #status { white-space:pre-line; min-height:6em; width:100%; max-width:720px; margin:0 0 12px; padding:8px 12px; font-size:14px; color:var(--verde); background:#000a; border:1px solid var(--linha); border-left:3px solid var(--verde); }
+  #status::before { content:"> "; }
+  .controles { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-bottom:12px; }
+  .controles button { font:inherit; font-size:13px; background:var(--painel); color:var(--ciano); border:1px solid var(--linha); padding:8px 12px; cursor:pointer; }
+  .controles button:hover:not(:disabled) { border-color:var(--ciano); box-shadow:0 0 10px rgba(39,232,242,.5); }
+  .controles button:disabled { opacity:.35; cursor:default; }
+  .controles button[aria-pressed="false"] { color:var(--fraco); }
+  .tabuleiros { display:flex; gap:28px; flex-wrap:wrap; justify-content:center; }
+  .lado { background:var(--painel); padding:12px; border:1px solid var(--linha); box-shadow:0 0 24px rgba(39,232,242,.15); }
+  .lado h2 { margin:0 0 8px; font-size:14px; text-align:center; letter-spacing:2px; color:var(--ciano); }
+  .grade { --c:min(34px, calc((100vw - 90px) / 11)); position:relative; overflow:hidden; display:grid; grid-template-columns:repeat(11,var(--c)); grid-auto-rows:var(--c); gap:2px; }
+  #grade-pc::after { content:""; position:absolute; left:50%; top:50%; width:150%; aspect-ratio:1; translate:-50% -50%; pointer-events:none; border-radius:50%;
+    background:conic-gradient(transparent 0 300deg,rgba(61,255,160,.2) 360deg); animation:radar 4s linear infinite; }
+  @keyframes radar { to { rotate:360deg; } }
+  @keyframes impacto { from { transform:scale(1.7); filter:brightness(3); } }
+  .rotulo { display:flex; align-items:center; justify-content:center; color:var(--fraco); font-size:11px; }
+  .casa { border:1px solid var(--linha); padding:0; background:var(--agua); color:var(--texto); font:bold calc(var(--c) * .55)/1 ui-monospace,monospace; }
+  .casa.navio { background:#0e5f6e; border-color:var(--ciano); box-shadow:inset 0 0 8px var(--ciano); }
+  .casa.agua { color:var(--fraco); }
+  .casa.acerto { background:var(--magenta); border-color:#ffb3d1; box-shadow:0 0 10px var(--magenta); }
+  .casa.afundado { background:#4a0b28; border-color:var(--magenta); color:var(--magenta); }
+  .casa.previa { background:#11704a; border-color:var(--verde); }
+  .casa.invalida { background:#6b1239; border-color:var(--magenta); }
+  .casa.ultimo { outline:2px solid #ffe45e; animation:impacto .4s ease-out; }
+  .clicavel .casa:not(:disabled) { cursor:crosshair; }
+  .clicavel .casa:not(:disabled):hover:not(.previa):not(.invalida):not(.navio) { background:#10586a; border-color:var(--ciano); }
+  .frota { list-style:none; padding:0; margin:10px 0 0; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:12px; max-width:390px; }
+  .frota .fora { text-decoration:line-through; color:var(--magenta); }
+  .frota .atual { color:var(--verde); font-weight:bold; }
+  .casa { position:relative; }
+  .casa svg { display:block; width:88%; height:88%; margin:auto; pointer-events:none; }
+  .casa.acerto svg, .casa.afundado svg { opacity:.85; }
+  .casa.acerto:has(svg)::after, .casa.afundado:has(svg)::after { content:"✕"; position:absolute; right:1px; bottom:0; font-size:.6em; color:#fff; text-shadow:0 0 3px #000,0 0 3px #000; }
+  .frota li { display:flex; align-items:center; gap:4px; }
+  .frota svg { width:24px; height:24px; flex:none; }
+  @media (prefers-reduced-motion:reduce) { #grade-pc::after { display:none; } .casa.ultimo { animation:none; } }
+</style>
+</head>
+<body>
+<h1>BATALHA NAVAL<br>// CYBER WARS //</h1>
+<p class="sub">Derrube a infraestrutura inimiga antes que derrubem a sua.</p>
+<p id="status" role="status" aria-live="polite"></p>
+<div class="controles">
+  <button id="girar"></button>
+  <button id="aleatorio">Posicionar aleatoriamente</button>
+  <button id="limpar">Limpar</button>
+  <button id="novo">Reiniciar sistema</button>
+  <button id="musica"></button>
+  <button id="sons"></button>
+</div>
+<div class="tabuleiros">
+  <section class="lado">
+    <h2>[ SEU DATACENTER ]<br><small>a IA ataca aqui</small></h2>
+    <div class="grade clicavel" id="grade-jogador"></div>
+    <ul class="frota" id="frota-jogador"></ul>
+  </section>
+  <section class="lado">
+    <h2>[ REDE INIMIGA ]<br><small>você ataca aqui</small></h2>
+    <div class="grade clicavel" id="grade-pc"></div>
+    <ul class="frota" id="frota-pc"></ul>
+  </section>
+</div>
+
+<script>
+const N = 10;
+const FROTA = [["Mainframe",5],["Servidor",4],["Firewall",3],["Roteador",3],["Pendrive",2]];
+const LETRAS = "ABCDEFGHIJ";
+
+// Figurinhas desenhadas em SVG (iguais em qualquer sistema e sem internet)
+const svg = corpo => `<svg viewBox="0 0 24 24" aria-hidden="true" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${corpo}</svg>`;
+const ICONES = {
+  "Mainframe": svg(`<rect x="3" y="2" width="18" height="20" rx="1.5" fill="#3b2d6b" stroke="#b79cff"/><path d="M12 2v20" stroke="#b79cff"/><path d="M5.5 6h4M5.5 9h4M14.500 6h4M14.500 9h4" stroke="#e6dcff"/><circle cx="7.500" cy="16" r="1.600" fill="#3dffa0"/><circle cx="16.500" cy="16" r="1.600" fill="#ffe45e"/>`),
+  "Servidor": svg(`<g fill="#12507a" stroke="#7fd4ff"><rect x="3" y="3" width="18" height="5" rx="1"/><rect x="3" y="9.500" width="18" height="5" rx="1"/><rect x="3" y="16" width="18" height="5" rx="1"/></g><path d="M13 5.500h5M13 12h5M13 18.500h5" stroke="#d5fbff"/><g fill="#3dffa0"><circle cx="6.500" cy="5.500" r="1.200"/><circle cx="6.500" cy="12" r="1.200"/><circle cx="6.500" cy="18.500" r="1.200"/></g>`),
+  "Firewall": svg(`<rect x="2" y="11" width="20" height="11" fill="#a3361f" stroke="#ffb08a"/><path d="M2 14.700h20M2 18.400h20M9 11v3.700M16 11v3.700M5.500 14.700v3.700M12.500 14.700v3.700M19 14.700v3.700M9 18.400V22M16 18.400V22" stroke="#ffb08a"/><path d="M12 1c1 3 5 4 4 8q-.5 2-4 2t-4-2c-.5-2 .5-3.500 1.500-4.500q0 2 1.500 2.500C10 5 11 3 12 1z" fill="#ff9d1f" stroke="#ffe45e"/>`),
+  "Roteador": svg(`<path d="M6 14V6M18 14V6" stroke="#d5fbff"/><path d="M9.500 7q2.500-2.500 5 0M8 4q4-4 8 0" fill="none" stroke="#3dffa0"/><rect x="2" y="14" width="20" height="7" rx="2" fill="#0d6b55" stroke="#3dffa0"/><g fill="#ffe45e"><circle cx="6" cy="17.500" r="1.200"/><circle cx="10" cy="17.500" r="1.200"/><circle cx="14" cy="17.500" r="1.200"/></g>`),
+  "Pendrive": svg(`<g transform="rotate(45 12 12)"><rect x="9" y="1" width="6" height="6" fill="#c9d6df" stroke="#fff"/><path d="M10.800 3v1.500M13.200 3v1.500" stroke="#333"/><rect x="7" y="7" width="10" height="16" rx="2" fill="#c2185b" stroke="#ff9cc4"/><circle cx="12" cy="18.500" r="1.500" fill="#fff"/></g>`),
+};
+const $ = id => document.getElementById(id);
+
+let jogador, pc, fase, horizontal = true, cursor = null, alvos, tentadas, ultimo, timer;
+
+// ---------- Lógica do tabuleiro ----------
+const novoTabuleiro = () => ({ navios: [], casas: Array(N*N).fill(null), tiros: Array(N*N).fill(false) });
+
+function casasDoNavio(l, c, tam, horiz) {
+  if ((horiz ? c : l) + tam > N) return null;
+  return Array.from({length: tam}, (_, i) => horiz ? l*N + c + i : (l+i)*N + c);
+}
+
+function posicionar(tab, l, c, horiz) {
+  const [nome, tam] = FROTA[tab.navios.length];
+  const casas = casasDoNavio(l, c, tam, horiz);
+  if (!casas || casas.some(i => tab.casas[i])) return false;
+  const navio = { nome, casas, acertos: 0 };
+  tab.navios.push(navio);
+  casas.forEach(i => tab.casas[i] = navio);
+  return true;
+}
+
+function posicionarAleatorio(tab) {
+  while (tab.navios.length < FROTA.length)
+    posicionar(tab, Math.random()*N|0, Math.random()*N|0, Math.random() < .5);
+}
+
+const afundado = n => n.acertos === n.casas.length;
+const todosAfundados = tab => tab.navios.every(afundado);
+
+function atirar(tab, i) {
+  tab.tiros[i] = true;
+  const navio = tab.casas[i];
+  if (navio) navio.acertos++;
+  return navio;
+}
+
+// ---------- IA: caça e, ao acertar, testa as vizinhas ----------
+function vizinhas(i) {
+  const l = i/N|0, c = i%N;
+  return [[l-1,c],[l+1,c],[l,c-1],[l,c+1]]
+    .filter(([a,b]) => a >= 0 && a < N && b >= 0 && b < N)
+    .map(([a,b]) => a*N + b);
+}
+
+function escolherAlvo() {
+  while (alvos.length) {
+    const i = alvos.pop();
+    if (!jogador.tiros[i]) return i;
+  }
+  const livres = [...Array(N*N).keys()].filter(i => !jogador.tiros[i]);
+  return livres[Math.random()*livres.length|0];
+}
+
+function aposTiroDaIA(i, navio) {
+  if (!navio) return;
+  tentadas.push(i);
+  if (afundado(navio)) {
+    // Refaz a fila só com vizinhas de acertos em navios que ainda flutuam
+    tentadas = tentadas.filter(h => !afundado(jogador.casas[h]));
+    alvos = tentadas.flatMap(vizinhas);
+  } else {
+    alvos.push(...vizinhas(i).sort(() => Math.random() - .5));
+  }
+}
+
+// ---------- Áudio (tudo sintetizado, sem arquivos) ----------
+let ctx, saidaMusica, saidaSons, ruido, passo = 0, proximo = 0;
+const ler = k => { try { return localStorage.getItem(k) !== "0"; } catch { return true; } };
+const ligado = { musica: ler("bn-musica"), sons: ler("bn-sons") };
+
+function iniciarAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!ctx) {
+    ctx = new AC();
+    saidaMusica = ctx.createGain(); saidaSons = ctx.createGain();
+    saidaMusica.connect(ctx.destination); saidaSons.connect(ctx.destination);
+    ruido = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = ruido.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1;
+    aplicarVolumes();
+    setInterval(agendarMusica, 50);
+  }
+  if (ctx.state === "suspended") ctx.resume();
+}
+
+function aplicarVolumes() {
+  if (!ctx) return;
+  saidaMusica.gain.value = ligado.musica ? .5 : 0;
+  saidaSons.gain.value = ligado.sons ? 1 : 0;
+}
+
+function envelope(fonte, destino, t, dur, vol) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  fonte.connect(g).connect(destino);
+  fonte.start(t);
+  fonte.stop(t + dur);
+}
+
+function tom(freq, t, dur, vol, tipo = "square", destino = saidaSons, freqFinal) {
+  const o = ctx.createOscillator();
+  o.type = tipo;
+  o.frequency.setValueAtTime(freq, t);
+  if (freqFinal) o.frequency.exponentialRampToValueAtTime(freqFinal, t + dur);
+  envelope(o, destino, t, dur, vol);
+}
+
+function chiado(t, dur, vol, corte, destino = saidaSons, tipo = "lowpass") {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+  s.buffer = ruido; f.type = tipo; f.frequency.value = corte;
+  s.connect(f);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  f.connect(g).connect(destino);
+  s.start(t); s.stop(t + dur);
+}
+
+function som(nome) {
+  if (!ctx || !ligado.sons) return;
+  const t = ctx.currentTime;
+  const notas = (lista, intervalo, dur, tipo) => lista.forEach((f, k) => tom(f, t + k*intervalo, dur, .12, tipo));
+  if (nome === "instalar") notas([440, 880], .06, .08);
+  if (nome === "erro") notas([160, 120], .09, .1, "sawtooth");
+  if (nome === "agua") { tom(1200, t, .35, .15, "sine", saidaSons, 500); tom(1200, t + .18, .25, .05, "sine", saidaSons, 500); }
+  if (nome === "acerto") { chiado(t, .35, .5, 1800); tom(220, t, .3, .2, "sawtooth", saidaSons, 40); }
+  if (nome === "afundado") { chiado(t, .8, .6, 900); notas([523, 392, 262, 131], .12, .22, "sawtooth"); }
+  if (nome === "vitoria") notas([523, 659, 784, 1047, 784, 1047], .13, .25);
+  if (nome === "derrota") notas([392, 330, 262, 196, 131], .2, .35, "sawtooth");
+}
+
+// Trilha synthwave original: 4 acordes (Lá menor, Fá, Dó, Sol) em 16 passos cada
+const ACORDES = [[110,220,261.6,329.6],[87.3,174.6,220,261.6],[130.8,261.6,329.6,392],[98,196,246.9,293.7]];
+const PASSO = 60 / 112 / 4;
+
+function agendarMusica() {
+  if (ctx.state !== "running") return;
+  if (proximo < ctx.currentTime) proximo = ctx.currentTime + .05;
+  while (proximo < ctx.currentTime + .2) {
+    const [baixo, ...notas] = ACORDES[(passo >> 4) % ACORDES.length];
+    const p = passo % 16, t = proximo;
+    if (p % 4 === 0) tom(120, t, .15, .35, "sine", saidaMusica, 40);          // bumbo
+    if (p % 4 === 2) chiado(t, .05, .08, 7000, saidaMusica, "highpass");      // chimbal
+    if (p % 2 === 0) tom(p % 4 ? baixo*2 : baixo, t, .2, .1, "sawtooth", saidaMusica);
+    tom(notas[p % 3] * (p % 8 < 4 ? 2 : 4), t, .1, .025, "square", saidaMusica); // arpejo
+    proximo += PASSO;
+    passo++;
+  }
+}
+
+function desenharBotoesAudio() {
+  for (const [id, rotulo] of [["musica","♫ Música"],["sons","🔊 Sons"]]) {
+    $(id).textContent = `${rotulo}: ${ligado[id] ? "ON" : "OFF"}`;
+    $(id).setAttribute("aria-pressed", ligado[id]);
+  }
+}
+
+function alternar(id) {
+  ligado[id] = !ligado[id];
+  try { localStorage.setItem("bn-" + id, ligado[id] ? "1" : "0"); } catch {}
+  iniciarAudio();
+  aplicarVolumes();
+  desenharBotoesAudio();
+}
+
+const somDoTiro = navio => som(!navio ? "agua" : afundado(navio) ? "afundado" : "acerto");
+
+// ---------- Interface ----------
+const nomeCasa = i => LETRAS[i/N|0] + (i%N + 1);
+
+function criarGrade(el, aoClicar, aoPassar) {
+  el.innerHTML = "";
+  const rotulo = t => { const d = document.createElement("div"); d.className = "rotulo"; d.textContent = t; el.append(d); };
+  rotulo("");
+  for (let c = 1; c <= N; c++) rotulo(c);
+  const botoes = [];
+  for (let i = 0; i < N*N; i++) {
+    if (i % N === 0) rotulo(LETRAS[i/N]);
+    const b = document.createElement("button");
+    b.onclick = () => aoClicar(i);
+    if (aoPassar) {
+      b.onmouseenter = b.onfocus = () => aoPassar(i);
+    }
+    botoes.push(b);
+    el.append(b);
+  }
+  return botoes;
+}
+
+const botoesJogador = criarGrade($("grade-jogador"), clicarPosicionar, i => { cursor = i; desenhar(); });
+const botoesPc = criarGrade($("grade-pc"), clicarAtirar);
+$("grade-jogador").onmouseleave = () => { cursor = null; desenhar(); };
+
+function desenharGrade(botoes, tab, revelar, ativa) {
+  botoes.forEach((b, i) => {
+    const navio = tab.casas[i], atirada = tab.tiros[i];
+    let classe = "casa", texto = "", estado = "não atingida";
+    if (atirada && navio) {
+      classe += afundado(navio) ? " afundado" : " acerto";
+      texto = "✕"; estado = afundado(navio) ? navio.nome + " derrubado" : revelar ? navio.nome + " atingido" : "acerto";
+    } else if (atirada) {
+      classe += " agua"; texto = "·"; estado = "sem resposta";
+    } else if (navio && revelar) {
+      classe += " navio"; estado = navio.nome;
+    }
+    if (ultimo && ultimo.tab === tab && ultimo.i === i) classe += " ultimo";
+    b.className = classe;
+    // Na rede inimiga, um acerto só revela o equipamento depois que ele cai
+    const mostrar = navio && (revelar || afundado(navio));
+    b.innerHTML = mostrar ? ICONES[navio.nome] : texto;
+    b.disabled = !ativa || atirada;
+    b.setAttribute("aria-label", nomeCasa(i) + ", " + estado);
+  });
+}
+
+function desenharFrota(el, tab) {
+  el.innerHTML = FROTA.map(([nome, tam], k) => {
+    const n = tab.navios[k];
+    const classe = fase === "posicao" && tab === jogador && k === tab.navios.length ? "atual"
+      : fase !== "posicao" && n && afundado(n) ? "fora" : "";
+    return `<li class="${classe}">${ICONES[nome]}${nome} (${tam})</li>`;
+  }).join("");
+}
+
+function desenhar() {
+  desenharGrade(botoesJogador, jogador, true, fase === "posicao");
+  desenharGrade(botoesPc, pc, fase === "fim", fase === "jogador");
+  desenharFrota($("frota-jogador"), jogador);
+  desenharFrota($("frota-pc"), pc);
+
+  if (fase === "posicao" && cursor !== null) {
+    const l = cursor/N|0, c = cursor%N, tam = FROTA[jogador.navios.length][1];
+    const casas = casasDoNavio(l, c, tam, horizontal);
+    const valido = casas && casas.every(i => !jogador.casas[i]);
+    for (let k = 0; k < tam; k++) {
+      const a = l + (horizontal ? 0 : k), b = c + (horizontal ? k : 0);
+      if (a < N && b < N) {
+        const casa = botoesJogador[a*N+b];
+        casa.classList.add(valido ? "previa" : "invalida");
+        if (valido) casa.innerHTML = ICONES[FROTA[jogador.navios.length][0]];
+      }
+    }
+  }
+
+  $("girar").textContent = `Orientação: ${horizontal ? "horizontal ↔" : "vertical ↕"} (R)`;
+  $("girar").disabled = $("aleatorio").disabled = $("limpar").disabled = fase !== "posicao";
+}
+
+const dizer = t => $("status").textContent = t;
+const pedirNavio = () => {
+  const [nome, tam] = FROTA[jogador.navios.length];
+  dizer(`Instale: ${nome} (${tam} casas). Aperte R ou clique com o botão direito para girar.`);
+};
+
+function clicarPosicionar(i) {
+  if (fase !== "posicao") return;
+  if (!posicionar(jogador, i/N|0, i%N, horizontal)) {
+    { som("erro"); dizer("Conflito de alocação: não cabe aí. Tente outra casa ou gire."); }
+  } else if (jogador.navios.length === FROTA.length) {
+    som("instalar");
+    comecar();
+  } else {
+    som("instalar");
+    pedirNavio();
+  }
+  desenhar();
+}
+
+function comecar() {
+  fase = "jogador";
+  cursor = null;
+  dizer("Datacenter online! Dispare um ping na rede inimiga.");
+}
+
+function descrever(quem, i, navio) {
+  const resultado = !navio ? "sem resposta." : afundado(navio) ? `${navio.nome} derrubado!` : "invasão bem-sucedida!";
+  return `${quem} em ${nomeCasa(i)}: ${resultado}`;
+}
+
+function clicarAtirar(i) {
+  if (fase !== "jogador" || pc.tiros[i]) return;
+  const navio = atirar(pc, i);
+  somDoTiro(navio);
+  const msg = descrever("Seu ping", i, navio);
+  ultimo = { tab: pc, i };
+  if (todosAfundados(pc)) {
+    fase = "fim";
+    dizer(msg + " ACESSO TOTAL: você venceu!");
+    timer = setTimeout(() => som("vitoria"), 700);
+  } else {
+    fase = "pc";
+    dizer(msg + "\nA IA está rastreando…");
+    timer = setTimeout(() => turnoDoPc(msg), 700);
+  }
+  desenhar();
+}
+
+function turnoDoPc(msgAnterior) {
+  const i = escolherAlvo();
+  const navio = atirar(jogador, i);
+  somDoTiro(navio);
+  aposTiroDaIA(i, navio);
+  ultimo = { tab: jogador, i };
+  const msg = msgAnterior + "\n" + descrever("Ping inimigo", i, navio);
+  if (todosAfundados(jogador)) {
+    fase = "fim";
+    dizer(msg + " SISTEMA COMPROMETIDO: a IA venceu.");
+    timer = setTimeout(() => som("derrota"), 700);
+  } else {
+    fase = "jogador";
+    dizer(msg + "\nSua vez.");
+  }
+  desenhar();
+}
+
+function girar() {
+  if (fase !== "posicao") return;
+  horizontal = !horizontal;
+  desenhar();
+}
+
+function novoJogo() {
+  clearTimeout(timer);
+  jogador = novoTabuleiro();
+  pc = novoTabuleiro();
+  posicionarAleatorio(pc);
+  alvos = []; tentadas = []; ultimo = null; cursor = null;
+  fase = "posicao";
+  pedirNavio();
+  desenhar();
+}
+
+$("girar").onclick = girar;
+$("novo").onclick = novoJogo;
+$("limpar").onclick = () => { jogador = novoTabuleiro(); pedirNavio(); desenhar(); };
+$("aleatorio").onclick = () => { posicionarAleatorio(jogador); som("instalar"); comecar(); desenhar(); };
+document.addEventListener("keydown", e => {
+  if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey) girar();
+});
+$("grade-jogador").oncontextmenu = e => { e.preventDefault(); girar(); };
+
+$("musica").onclick = () => alternar("musica");
+$("sons").onclick = () => alternar("sons");
+// O navegador só libera áudio depois de um clique ou tecla
+document.addEventListener("pointerdown", iniciarAudio);
+document.addEventListener("keydown", iniciarAudio);
+document.addEventListener("visibilitychange", () => {
+  if (ctx) document.hidden ? ctx.suspend() : ctx.resume();
+});
+
+desenharBotoesAudio();
+novoJogo();
+</script>
+</body>
+</html>
